@@ -1,0 +1,439 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>설교 노트 생성기</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@300;400;500;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --green-dark: #2d5016; --green-mid: #4a7c2f; --green-light: #7ab648;
+    --green-pale: #e8f4d9; --green-bg: #f4f9ee;
+    --text: #1e2d12; --text-muted: #6b7c5a; --border: #c8ddb0;
+    --white: #ffffff; --shadow: 0 2px 12px rgba(45,80,22,0.10); --radius: 12px;
+  }
+  body { font-family:'Noto Sans KR',sans-serif; background:var(--green-bg); color:var(--text); min-height:100vh; }
+  header {
+    background:linear-gradient(135deg,var(--green-dark),var(--green-mid));
+    color:white; padding:20px 32px;
+    display:flex; align-items:center; gap:14px;
+    box-shadow:0 2px 16px rgba(0,0,0,0.18);
+  }
+  .logo-icon { width:40px;height:40px;background:rgba(255,255,255,0.18);border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:22px; }
+  header h1 { font-size:18px;font-weight:700; }
+  header p  { font-size:12px;opacity:0.75;margin-top:2px; }
+  .container { max-width:800px;margin:0 auto;padding:32px 16px 80px; }
+
+  .step-card { background:var(--white);border:1.5px solid var(--border);border-radius:var(--radius);padding:24px;margin-bottom:16px;box-shadow:var(--shadow); }
+  .step-label { display:inline-flex;align-items:center;gap:8px;font-size:11px;font-weight:700;letter-spacing:1.5px;text-transform:uppercase;color:var(--green-mid);margin-bottom:12px; }
+  .step-num { width:22px;height:22px;border-radius:50%;background:var(--green-light);color:white;font-size:11px;font-weight:700;display:flex;align-items:center;justify-content:center; }
+  .step-card h2 { font-size:15px;font-weight:700;margin-bottom:6px; }
+  .step-card p  { font-size:12px;color:var(--text-muted);line-height:1.7; }
+
+  .drop-zone { border:2px dashed var(--border);border-radius:10px;padding:28px 20px;text-align:center;cursor:pointer;transition:all 0.2s;margin-top:14px;background:var(--green-bg);position:relative; }
+  .drop-zone:hover,.drop-zone.dragover { border-color:var(--green-light);background:var(--green-pale); }
+  .drop-zone input[type="file"] { position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;height:100%; }
+  .drop-icon { font-size:32px;margin-bottom:8px; }
+  .drop-zone h3 { font-size:13px;font-weight:600; }
+  .drop-zone span { font-size:11px;color:var(--text-muted); }
+  .file-chosen { display:none;align-items:center;gap:10px;background:var(--green-pale);border:1.5px solid var(--green-light);border-radius:8px;padding:10px 14px;margin-top:12px;font-size:12px;font-weight:500; }
+  .file-chosen.show { display:flex; }
+  .fname { color:var(--green-dark);flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap; }
+  .remove-btn { background:none;border:none;cursor:pointer;color:#999;font-size:16px;padding:0 4px; }
+  .remove-btn:hover { color:#c00; }
+
+  .tip { background:#fffbe6;border:1px solid #f0d060;border-radius:8px;padding:12px 14px;font-size:11.5px;color:#7a6000;margin-top:14px;line-height:1.75; }
+  .tip strong { color:#5a4500; }
+
+  /* 마커 형식 선택 */
+  .format-options { display:flex;flex-wrap:wrap;gap:8px;margin-top:14px; }
+  .fmt-btn { padding:7px 14px;border:1.5px solid var(--border);border-radius:20px;background:white;font-size:11px;cursor:pointer;font-family:'Noto Sans KR',sans-serif;transition:all 0.2s; }
+  .fmt-btn.active { border-color:var(--green-light);background:var(--green-pale);color:var(--green-dark);font-weight:600; }
+  label.fmt-label { font-size:12px;color:var(--text-muted);margin-top:10px;display:block; }
+
+  .btn-generate { width:100%;padding:16px;background:linear-gradient(135deg,var(--green-mid),var(--green-dark));color:white;border:none;border-radius:var(--radius);font-size:15px;font-weight:700;cursor:pointer;box-shadow:0 4px 16px rgba(74,124,47,0.35);transition:all 0.2s;margin-top:8px;display:flex;align-items:center;justify-content:center;gap:8px; }
+  .btn-generate:hover:not(:disabled) { transform:translateY(-1px);box-shadow:0 6px 20px rgba(74,124,47,0.45); }
+  .btn-generate:disabled { opacity:0.5;cursor:not-allowed;transform:none; }
+
+  #progress-area { display:none;margin-top:16px; }
+  .progress-bar-wrap { background:var(--border);border-radius:99px;height:8px;overflow:hidden;margin-bottom:8px; }
+  .progress-bar { height:100%;background:linear-gradient(90deg,var(--green-light),var(--green-mid));border-radius:99px;transition:width 0.3s;width:0%; }
+  #progress-text { font-size:12px;color:var(--text-muted);text-align:center; }
+
+  /* debug */
+  #debug-area { display:none;margin-top:12px;background:#fff8f0;border:1px solid #f0c060;border-radius:8px;padding:14px; }
+  #debug-area h4 { font-size:12px;font-weight:700;color:#7a4000;margin-bottom:6px; }
+  #debug-text { font-size:10px;color:#555;line-height:1.6;max-height:160px;overflow-y:auto;white-space:pre-wrap;word-break:break-all;background:#fff;border:1px solid #ddd;border-radius:4px;padding:8px; }
+  #debug-map { font-size:11px;color:#333;margin-top:8px; }
+
+  #result-area { display:none;margin-top:20px; }
+  .result-card { background:var(--white);border:1.5px solid var(--green-light);border-radius:var(--radius);padding:20px 24px;box-shadow:var(--shadow); }
+  .result-card h3 { font-size:14px;font-weight:700;margin-bottom:4px;color:var(--green-dark); }
+  .result-card p  { font-size:12px;color:var(--text-muted);margin-bottom:16px; }
+  .result-btns { display:flex;flex-wrap:wrap;gap:10px; }
+  .btn-download { display:inline-flex;align-items:center;gap:8px;padding:11px 22px;background:var(--green-dark);color:white;border:none;border-radius:8px;font-size:13px;font-weight:600;cursor:pointer;transition:all 0.2s; }
+  .btn-download:hover { background:var(--green-mid); }
+  .btn-print { display:inline-flex;align-items:center;gap:8px;padding:11px 22px;background:white;color:var(--green-dark);border:1.5px solid var(--green-light);border-radius:8px;font-size:13px;font-weight:600;cursor:pointer;transition:all 0.2s; }
+  .btn-print:hover { background:var(--green-pale); }
+
+  #preview-wrap { margin-top:20px;background:#f0f0f0;border-radius:8px;padding:12px;max-height:600px;overflow-y:auto; }
+  .preview-row { display:grid;grid-template-columns:200px 1fr;gap:0;background:white;border-radius:6px;overflow:hidden;margin-bottom:6px;border:1px solid #ddd; }
+  .preview-row:nth-child(even) { background:#fafafa; }
+  .preview-img-col { background:#2c3e1f;padding:8px;display:flex;flex-direction:column;align-items:center;gap:4px; }
+  .preview-img-col img { width:100%;border-radius:3px;display:block; }
+  .slide-num-tag { font-size:9px;color:#b5d48a;letter-spacing:1.5px;font-weight:700;text-transform:uppercase;align-self:flex-start; }
+  .preview-text-col { padding:8px 12px;font-size:10.5px;line-height:1.8;color:#2c2416; }
+  .preview-text-col em { color:#bbb; }
+
+  .warn-badge { display:inline-block;background:#fff3cd;border:1px solid #ffc107;border-radius:6px;padding:4px 10px;font-size:11px;color:#856404;margin-top:8px; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo-icon">✝️</div>
+  <div>
+    <h1>설교 노트 생성기</h1>
+    <p>슬라이드 PDF + 설교 대본 PDF → 노트 PDF 자동 생성</p>
+  </div>
+</header>
+
+<div class="container">
+
+  <!-- STEP 1 -->
+  <div class="step-card">
+    <div class="step-label"><span class="step-num">1</span> 슬라이드 파일</div>
+    <h2>PPT를 PDF로 저장해서 올려주세요</h2>
+    <p>파워포인트 → 파일 → 다른 이름으로 저장 → PDF 형식 선택</p>
+    <div class="drop-zone" id="drop1">
+      <input type="file" id="file-slides" accept=".pdf">
+      <div class="drop-icon">🖼️</div>
+      <h3>슬라이드 PDF 여기에 드래그 또는 클릭</h3>
+      <span>PPT를 PDF로 변환한 파일</span>
+    </div>
+    <div class="file-chosen" id="chosen1">
+      <span>📄</span><span class="fname" id="fname1"></span>
+      <button class="remove-btn" onclick="clearFile(1)">✕</button>
+    </div>
+  </div>
+
+  <!-- STEP 2 -->
+  <div class="step-card">
+    <div class="step-label"><span class="step-num">2</span> 설교 대본 파일</div>
+    <h2>설교 대본 PDF + 슬라이드 번호 형식 선택</h2>
+    <p>대본에 슬라이드 번호를 표시한 형식을 아래에서 선택해 주세요.</p>
+
+    <label class="fmt-label">▼ 대본에서 사용한 번호 표시 형식:</label>
+    <div class="format-options">
+      <button class="fmt-btn active" data-fmt="bracket-ko" onclick="setFmt(this)">[슬라이드12]</button>
+      <button class="fmt-btn" data-fmt="bracket-ko-space" onclick="setFmt(this)">[슬라이드 12]</button>
+      <button class="fmt-btn" data-fmt="bracket-num" onclick="setFmt(this)">[12]</button>
+      <button class="fmt-btn" data-fmt="hash" onclick="setFmt(this)">#12</button>
+      <button class="fmt-btn" data-fmt="slide-num" onclick="setFmt(this)">슬라이드12 또는 슬라이드 12</button>
+      <button class="fmt-btn" data-fmt="num-only" onclick="setFmt(this)">숫자만 (12, 13…)</button>
+    </div>
+
+    <div class="tip" style="margin-top:14px;">
+      <strong>예시 — [슬라이드12] 형식:</strong><br>
+      [슬라이드12] 오늘은 모세 이야기를 통해...<br>
+      [슬라이드13] 하나님은 모세에게 말씀하셨어요...
+    </div>
+
+    <div class="drop-zone" id="drop2">
+      <input type="file" id="file-sermon" accept=".pdf">
+      <div class="drop-icon">📝</div>
+      <h3>설교 대본 PDF 여기에 드래그 또는 클릭</h3>
+      <span>슬라이드 번호가 표시된 설교 대본</span>
+    </div>
+    <div class="file-chosen" id="chosen2">
+      <span>📄</span><span class="fname" id="fname2"></span>
+      <button class="remove-btn" onclick="clearFile(2)">✕</button>
+    </div>
+  </div>
+
+  <button class="btn-generate" id="btn-gen" disabled onclick="generate()">
+    ⚡ 설교 노트 생성하기
+  </button>
+
+  <div id="progress-area">
+    <div class="progress-bar-wrap"><div class="progress-bar" id="prog-bar"></div></div>
+    <div id="progress-text">준비 중...</div>
+  </div>
+
+  <!-- Debug -->
+  <div id="debug-area">
+    <h4>🔍 대본에서 추출된 텍스트 (처음 500자)</h4>
+    <div id="debug-text"></div>
+    <div id="debug-map"></div>
+  </div>
+
+  <!-- Result -->
+  <div id="result-area">
+    <div class="result-card">
+      <h3>✅ 완성됐습니다!</h3>
+      <p>아이패드 GoodNotes 또는 Notability에서 열어 필기하세요.</p>
+      <div class="result-btns">
+        <button class="btn-download" id="btn-dl">⬇️ HTML 다운로드 후 PDF 저장</button>
+        <button class="btn-print" onclick="doPrint()">🖨️ 바로 인쇄 / PDF로 저장</button>
+      </div>
+    </div>
+    <div id="preview-wrap"></div>
+  </div>
+
+</div>
+
+<script>
+pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+let slidesFile = null, sermonFile = null;
+let currentFmt = 'bracket-ko';
+let generatedRows = [];
+
+// ── fmt buttons ──
+function setFmt(btn) {
+  document.querySelectorAll('.fmt-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  currentFmt = btn.dataset.fmt;
+}
+
+// ── file wiring ──
+document.getElementById('file-slides').addEventListener('change', e => setFile(1, e.target.files[0]));
+document.getElementById('file-sermon').addEventListener('change', e => setFile(2, e.target.files[0]));
+['drop1','drop2'].forEach((id,i) => {
+  const el = document.getElementById(id);
+  el.addEventListener('dragover', e => { e.preventDefault(); el.classList.add('dragover'); });
+  el.addEventListener('dragleave', () => el.classList.remove('dragover'));
+  el.addEventListener('drop', e => { e.preventDefault(); el.classList.remove('dragover'); const f=e.dataTransfer.files[0]; if(f) setFile(i+1,f); });
+});
+function setFile(n,f) {
+  if(!f||f.type!=='application/pdf'){alert('PDF 파일만 가능합니다.');return;}
+  if(n===1) slidesFile=f; else sermonFile=f;
+  document.getElementById('fname'+n).textContent=f.name;
+  document.getElementById('chosen'+n).classList.add('show');
+  checkReady();
+}
+function clearFile(n) {
+  if(n===1){slidesFile=null;document.getElementById('file-slides').value='';}
+  else{sermonFile=null;document.getElementById('file-sermon').value='';}
+  document.getElementById('chosen'+n).classList.remove('show');
+  checkReady();
+}
+function checkReady() {
+  document.getElementById('btn-gen').disabled = !(slidesFile && sermonFile);
+}
+
+function setProgress(pct, msg) {
+  document.getElementById('prog-bar').style.width=pct+'%';
+  document.getElementById('progress-text').textContent=msg;
+}
+
+// ── Extract text from PDF (try multiple methods) ──
+async function extractText(file) {
+  const buf = await file.arrayBuffer();
+  const pdf = await pdfjsLib.getDocument({data: buf}).promise;
+  let pages = [];
+  for (let i=1; i<=pdf.numPages; i++) {
+    const page = await pdf.getPage(i);
+    const content = await page.getTextContent();
+    // preserve line structure using y position
+    let items = content.items;
+    // sort by y desc, then x asc
+    items.sort((a,b) => {
+      const dy = (b.transform[5] - a.transform[5]);
+      if (Math.abs(dy) > 2) return dy;
+      return a.transform[4] - b.transform[4];
+    });
+    let lines = [];
+    let curY = null, curLine = '';
+    for (const it of items) {
+      const y = Math.round(it.transform[5]);
+      if (curY === null) curY = y;
+      if (Math.abs(y - curY) > 4) {
+        if (curLine.trim()) lines.push(curLine.trim());
+        curLine = '';
+        curY = y;
+      }
+      curLine += it.str;
+    }
+    if (curLine.trim()) lines.push(curLine.trim());
+    pages.push(lines.join('\n'));
+  }
+  return pages.join('\n');
+}
+
+// ── Parse sermon by format ──
+function parseSermon(text, fmt) {
+  const map = {};
+  let pattern;
+
+  if (fmt === 'bracket-ko')       pattern = /\[슬라이드\s*(\d+(?:\s*~\s*\d+)?)\]/g;
+  else if (fmt === 'bracket-ko-space') pattern = /\[슬라이드\s+(\d+(?:\s*~\s*\d+)?)\]/g;
+  else if (fmt === 'bracket-num') pattern = /\[(\d+(?:\s*~\s*\d+)?)\]/g;
+  else if (fmt === 'hash')        pattern = /#(\d+(?:\s*~\s*\d+)?)/g;
+  else if (fmt === 'slide-num')   pattern = /슬라이드\s*(\d+(?:\s*~\s*\d+)?)/g;
+  else if (fmt === 'num-only')    pattern = /^(\d+)\s*$/mg;
+  else pattern = /\[슬라이드\s*(\d+(?:\s*~\s*\d+)?)\]/g;
+
+  // Split text by markers
+  const matches = [...text.matchAll(pattern)];
+  if (matches.length === 0) return map;
+
+  for (let i=0; i<matches.length; i++) {
+    const m = matches[i];
+    const key = m[1].replace(/\s/g,'');
+    const start = m.index + m[0].length;
+    const end = i+1 < matches.length ? matches[i+1].index : text.length;
+    const content = text.slice(start, end).trim();
+
+    if (key.includes('~')) {
+      const [a,b] = key.split('~').map(Number);
+      for (let n=a; n<=b; n++) map[n] = content;
+    } else {
+      map[parseInt(key)] = content;
+    }
+  }
+  return map;
+}
+
+// ── Render slides ──
+async function renderSlides(file, onProgress) {
+  const buf = await file.arrayBuffer();
+  const pdf = await pdfjsLib.getDocument({data: buf}).promise;
+  const images = [];
+  for (let i=1; i<=pdf.numPages; i++) {
+    const page = await pdf.getPage(i);
+    const vp = page.getViewport({scale:1.0});
+    const scale = 280 / vp.width;
+    const scaled = page.getViewport({scale});
+    const canvas = document.createElement('canvas');
+    canvas.width = scaled.width; canvas.height = scaled.height;
+    await page.render({canvasContext:canvas.getContext('2d'), viewport:scaled}).promise;
+    images.push(canvas.toDataURL('image/jpeg', 0.82));
+    onProgress(i, pdf.numPages);
+  }
+  return images;
+}
+
+// ── Main ──
+async function generate() {
+  document.getElementById('btn-gen').disabled = true;
+  document.getElementById('progress-area').style.display = 'block';
+  document.getElementById('result-area').style.display = 'none';
+  document.getElementById('debug-area').style.display = 'none';
+  document.getElementById('preview-wrap').innerHTML = '';
+  generatedRows = [];
+
+  try {
+    setProgress(5, '설교 대본 텍스트 추출 중...');
+    const sermonText = await extractText(sermonFile);
+
+    // Debug: show first 500 chars
+    document.getElementById('debug-text').textContent = sermonText.slice(0, 500) + (sermonText.length > 500 ? '...' : '');
+
+    const textMap = parseSermon(sermonText, currentFmt);
+    const mappedCount = Object.keys(textMap).length;
+
+    // Show debug
+    document.getElementById('debug-area').style.display = 'block';
+    if (mappedCount === 0) {
+      document.getElementById('debug-map').innerHTML =
+        '<span style="color:#c00;font-weight:700;">⚠️ 슬라이드 번호를 하나도 찾지 못했습니다. 위 텍스트를 확인하고 다른 형식을 선택해 보세요.</span>';
+    } else {
+      document.getElementById('debug-map').innerHTML =
+        '<span style="color:green;font-weight:700;">✅ 슬라이드 번호 ' + mappedCount + '개 매칭 성공: ' +
+        Object.keys(textMap).sort((a,b)=>a-b).join(', ') + '</span>';
+    }
+
+    setProgress(15, '슬라이드 이미지 변환 중...');
+    const slideImages = await renderSlides(slidesFile, (cur,total) => {
+      setProgress(15 + Math.round((cur/total)*72), '슬라이드 ' + cur + ' / ' + total + ' 변환 중...');
+    });
+
+    setProgress(92, '노트 조합 중...');
+    const previewWrap = document.getElementById('preview-wrap');
+    for (let i=0; i<slideImages.length; i++) {
+      const n = i+1;
+      const img = slideImages[i];
+      const txt = textMap[n] || null;
+      generatedRows.push({n, img, txt});
+
+      const row = document.createElement('div');
+      row.className = 'preview-row';
+      row.innerHTML = `
+        <div class="preview-img-col">
+          <span class="slide-num-tag">SLIDE ${n}</span>
+          <img src="${img}" alt="슬라이드 ${n}">
+        </div>
+        <div class="preview-text-col">
+          ${txt
+            ? txt.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\n/g,'<br>')
+            : '<em>이 슬라이드에 해당하는 대본 없음</em>'}
+        </div>`;
+      previewWrap.appendChild(row);
+    }
+
+    setProgress(100, '완료!');
+    document.getElementById('btn-dl').onclick = downloadHTML;
+    document.getElementById('result-area').style.display = 'block';
+    document.getElementById('result-area').scrollIntoView({behavior:'smooth'});
+
+  } catch(e) {
+    alert('오류: ' + e.message);
+    console.error(e);
+  } finally {
+    document.getElementById('btn-gen').disabled = false;
+  }
+}
+
+// ── Build printable HTML ──
+function buildPrintHTML() {
+  const title = sermonFile ? sermonFile.name.replace('.pdf','') : '설교 노트';
+  let rows = '';
+  for (const {n, img, txt} of generatedRows) {
+    const textContent = txt
+      ? txt.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\n/g,'<br>')
+      : '<em style="color:#bbb;">—</em>';
+    const bg = n%2===0 ? '#fafafa' : '#fff';
+    rows += `
+    <div style="display:grid;grid-template-columns:200px 1fr;border:1px solid #ddd;border-radius:6px;overflow:hidden;margin-bottom:5px;background:${bg};page-break-inside:avoid;">
+      <div style="background:#2c3e1f;padding:7px 8px;display:flex;flex-direction:column;align-items:center;gap:4px;">
+        <span style="font-size:8px;color:#b5d48a;letter-spacing:1.5px;font-weight:700;align-self:flex-start;">SLIDE ${n}</span>
+        <img src="${img}" style="width:100%;border-radius:3px;display:block;" alt="슬라이드 ${n}">
+      </div>
+      <div style="padding:7px 12px;font-size:10px;line-height:1.9;color:#2c2416;font-family:'Noto Sans KR',sans-serif;">
+        ${textContent}
+      </div>
+    </div>`;
+  }
+  return `<!DOCTYPE html>
+<html lang="ko"><head><meta charset="UTF-8">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@300;400;500&display=swap" rel="stylesheet">
+<style>*{box-sizing:border-box;margin:0;padding:0;}body{font-family:'Noto Sans KR',sans-serif;background:#fff;padding:12px;}
+h2{font-size:13px;color:#2d5016;margin-bottom:10px;padding-bottom:6px;border-bottom:2px solid #7ab648;}
+@page{size:A4;margin:10mm 8mm;}@media print{body{padding:0;}}</style></head>
+<body><h2>${title}</h2>${rows}</body></html>`;
+}
+
+function downloadHTML() {
+  const html = buildPrintHTML();
+  const blob = new Blob([html], {type:'text/html;charset=utf-8'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'sermon_note.html';
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 3000);
+  alert('HTML 파일 다운로드 완료!\n\n브라우저에서 열고 → Ctrl+P (Mac: Cmd+P) → PDF로 저장\n\nA4 깨끗한 PDF가 만들어집니다 📄');
+}
+
+function doPrint() {
+  const win = window.open('','_blank');
+  win.document.write(buildPrintHTML());
+  win.document.close();
+  win.onload = () => { win.focus(); win.print(); };
+}
+</script>
+</body>
+</html>
